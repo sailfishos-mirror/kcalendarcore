@@ -4,3 +4,100 @@
 */
 
 #include "akonadipimcalendarcalendar.h"
+#include "akonadipimcalendar_debug.h"
+#include "pimcalendar_calendar.h"
+
+#include <KCalendarCore/ICalFormat>
+#include <QDBusConnection>
+#include <QDBusPendingReply>
+
+AkonadiPimCalendarCalendar::AkonadiPimCalendarCalendar(const QString &service, const QString &calendarId, const QString &path, QObject *parent)
+    : QObject(parent)
+    , mService(service)
+    , mId(calendarId)
+    , mPath(path)
+    , mCalendar(KCalendarCore::MemoryCalendar::Ptr::create(QTimeZone::systemTimeZone()))
+{
+    auto calendar = new PimCalendarCalendarInterface(mService, mPath, QDBusConnection::sessionBus(), this);
+    connect(calendar, &PimCalendarCalendarInterface::eventAdded, this, &AkonadiPimCalendarCalendar::slotEventAdded);
+    connect(calendar, &PimCalendarCalendarInterface::eventChanged, this, &AkonadiPimCalendarCalendar::slotEventChanged);
+    connect(calendar, &PimCalendarCalendarInterface::eventDeleted, this, &AkonadiPimCalendarCalendar::slotEventDeleted);
+    auto watcher = new QDBusPendingCallWatcher(calendar->getEvents(), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, &AkonadiPimCalendarCalendar::slotGetEvents);
+}
+
+KCalendarCore::Calendar::Ptr AkonadiPimCalendarCalendar::calendar() const
+{
+    return mCalendar;
+}
+
+void AkonadiPimCalendarCalendar::setName(const QString &name)
+{
+    mCalendar->setName(name);
+}
+
+void AkonadiPimCalendarCalendar::setColor(const QString &color)
+{
+    mCalendar->setColor(color);
+}
+
+void AkonadiPimCalendarCalendar::slotGetEvents(QDBusPendingCallWatcher *call)
+{
+    QDBusPendingReply<QStringList> reply = *call;
+    call->deleteLater();
+    if (reply.isError()) {
+        qCWarning(AKONADIPIMCALENDAR_LOG) << "Failed to load events for calendar: " << mId << reply.error();
+        return;
+    }
+    KCalendarCore::ICalFormat formatter;
+    for (const auto &event : reply.value()) {
+        auto parsedEvent = formatter.fromString(event);
+        if (!parsedEvent) {
+            qCWarning(AKONADIPIMCALENDAR_LOG) << "Get initial events : Failed to parse event: " << event;
+            continue;
+        }
+        mCalendar->addIncidence(parsedEvent);
+    }
+}
+
+void AkonadiPimCalendarCalendar::slotEventAdded(const QString &event)
+{
+    KCalendarCore::ICalFormat formatter;
+    auto parsedEvent = formatter.fromString(event);
+    if (!parsedEvent) {
+        qCWarning(AKONADIPIMCALENDAR_LOG) << "Event Added : Failed to parse event: " << event;
+        return;
+    }
+    if (mCalendar->event(parsedEvent->uid(), parsedEvent->hasRecurrenceId() ? parsedEvent->recurrenceId() : QDateTime())) {
+        return;
+    }
+    mCalendar->addIncidence(parsedEvent);
+}
+
+void AkonadiPimCalendarCalendar::slotEventChanged(const QString &event)
+{
+    KCalendarCore::ICalFormat formatter;
+    auto parsedEvent = formatter.fromString(event);
+    if (!parsedEvent) {
+        qCWarning(AKONADIPIMCALENDAR_LOG) << "Event Changed : Failed to parse event: " << event;
+        return;
+    }
+    if (auto const existingEvent = mCalendar->event(parsedEvent->uid(), parsedEvent->hasRecurrenceId() ? parsedEvent->recurrenceId() : QDateTime())) {
+        static_cast<KCalendarCore::IncidenceBase &>(*existingEvent) = *parsedEvent;
+    } else {
+        mCalendar->addIncidence(parsedEvent);
+    }
+}
+
+void AkonadiPimCalendarCalendar::slotEventDeleted(const QString &event)
+{
+    KCalendarCore::ICalFormat formatter;
+    auto parsedEvent = formatter.fromString(event);
+    if (!parsedEvent) {
+        qCWarning(AKONADIPIMCALENDAR_LOG) << "Event Deleted : Failed to parse event: " << event;
+        return;
+    }
+    if (auto const existingEvent = mCalendar->event(parsedEvent->uid(), parsedEvent->hasRecurrenceId() ? parsedEvent->recurrenceId() : QDateTime())) {
+        mCalendar->deleteEvent(existingEvent);
+    }
+}

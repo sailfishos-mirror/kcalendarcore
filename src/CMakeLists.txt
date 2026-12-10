@@ -137,6 +137,12 @@ if(ENABLE_DBUS_PLUGIN)
     )
     qt_add_dbus_interface(akonadipimcalendar_dbus_SRCS ${server_xml} pimcalendar_server)
 
+    set(calendar_xml "${CMAKE_CURRENT_SOURCE_DIR}/akonadiPimCalendar/interfaces/org.kde.pim.calendar1.Server.Calendar.xml")
+    set_source_files_properties(${calendar_xml} PROPERTIES
+        CLASSNAME PimCalendarCalendarInterface
+    )
+    qt_add_dbus_interface(akonadipimcalendar_dbus_SRCS ${calendar_xml} pimcalendar_calendar)
+
     ecm_qt_declare_logging_category(akonadipimcalendar_common_SRCS
             HEADER akonadipimcalendar_debug.h
             IDENTIFIER AKONADIPIMCALENDAR_LOG
