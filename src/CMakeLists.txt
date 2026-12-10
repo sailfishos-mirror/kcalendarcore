@@ -115,6 +115,47 @@ if(ANDROID)
     target_compile_definitions(KF6CalendarCore PRIVATE -DQT_STATICPLUGIN)
 endif()
 
+if(UNIX AND NOT ANDROID AND NOT APPLE)
+    set(DEFAULT_ENABLE_DBUS_PLUGIN ON)
+else()
+    set(DEFAULT_ENABLE_DBUS_PLUGIN OFF)
+endif()
+option(ENABLE_DBUS_PLUGIN "Builds the dbus calendar management plugin" ${DEFAULT_ENABLE_DBUS_PLUGIN})
+
+if(ENABLE_DBUS_PLUGIN)
+    set(management_xml "${CMAKE_CURRENT_SOURCE_DIR}/akonadiPimCalendar/interfaces/org.kde.pim.calendar1.Management.xml")
+    set_source_files_properties(${management_xml} PROPERTIES
+        CLASSNAME PimCalendarManagementInterface
+        INCLUDE "akonadiPimCalendar/interfaces/pimcalendar_types.h"
+    )
+    qt_add_dbus_interface(akonadipimcalendar_dbus_SRCS ${management_xml} pimcalendar_management)
+
+    ecm_qt_declare_logging_category(akonadipimcalendar_common_SRCS
+            HEADER akonadipimcalendar_debug.h
+            IDENTIFIER AKONADIPIMCALENDAR_LOG
+            CATEGORY_NAME org.kde.pim.akonadipimcalendar
+            DESCRIPTION "KCalendarCore plugin for akonadi Calendars management"
+            OLD_CATEGORY_NAMES log_akonadipimcalendar
+            EXPORT KCALENDARCORE
+    )
+
+    target_sources(
+        KF6CalendarCore
+        PRIVATE
+            akonadiPimCalendar/akonadipimcalendarplugin.cpp
+            akonadiPimCalendar/akonadipimcalendarprovider.cpp
+            akonadiPimCalendar/akonadipimcalendarserver.cpp
+            akonadiPimCalendar/akonadipimcalendarcalendar.cpp
+            akonadiPimCalendar/interfaces/pimcalendar_types.h
+            akonadiPimCalendar/integration.cpp
+            ${akonadipimcalendar_common_SRCS}
+            ${akonadipimcalendar_dbus_SRCS}
+    )
+    target_include_directories(KF6CalendarCore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(KF6CalendarCore PRIVATE Qt6::DBus)
+    target_compile_definitions(KF6CalendarCore PRIVATE -DQT_STATICPLUGIN)
+endif()
+
 ecm_qt_declare_logging_category(KF6CalendarCore
     HEADER kcalendarcore_debug.h
     IDENTIFIER KCALCORE_LOG
