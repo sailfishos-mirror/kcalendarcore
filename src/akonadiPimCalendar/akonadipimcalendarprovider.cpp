@@ -30,6 +30,7 @@ QList<KCalendarCore::Calendar::Ptr> AkonadiPimCalendarProvider::calendars() cons
 {
     QList<KCalendarCore::Calendar::Ptr> calendars;
     for (const auto &server : mServers) {
+        calendars << server->calendars();
     }
     return calendars;
 }
@@ -47,9 +48,10 @@ void AkonadiPimCalendarProvider::slotGetServers(QDBusPendingCallWatcher *call)
             qCWarning(AKONADIPIMCALENDAR_LOG) << "Incomplete servers provider : missing path or id";
             continue;
         }
-        mServers.insert(
-            server.value(QStringLiteral("id")).toString(),
-            std::make_shared<AkonadiPimCalendarServer>());
+        mServers.insert(server.value(QStringLiteral("id")).toString(),
+                        std::make_shared<AkonadiPimCalendarServer>(mService,
+                                                                   server.value(QStringLiteral("id")).toString(),
+                                                                   server.value(QStringLiteral("path")).toString()));
     }
 }
 
@@ -59,9 +61,10 @@ void AkonadiPimCalendarProvider::slotServerCreated(const PimCalendarItem &item)
         return;
     }
 
-    mServers.insert(
-        item.id,
-        std::make_shared<AkonadiPimCalendarServer>());
+    mServers.insert(item.id,
+                    std::make_shared<AkonadiPimCalendarServer>(mService,
+                                                               item.data.value(QStringLiteral("id")).toString(),
+                                                               item.data.value(QStringLiteral("path")).toString()));
 }
 
 void AkonadiPimCalendarProvider::slotServerDeleted(const QString &itemId)
